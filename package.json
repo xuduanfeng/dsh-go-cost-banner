@@ -1,0 +1,59 @@
+{
+  "name": "dsh-go-cost-banner",
+  "version": "0.1.1",
+  "description": "Cache-miss cost hint for dsh-Go: a two-line card above the composer, priced at the moment you look (peak or off-peak, Beijing time).",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "dsh-go",
+    "cost",
+    "cache"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xuduanfeng/dsh-go-cost-banner.git"
+  },
+  "homepage": "https://github.com/xuduanfeng/dsh-go-cost-banner#readme",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "title": { "zh": "费用提示", "en": "Cost hint" },
+    "icon": "wallet",
+    "contributes": {
+      "composer.banner": [
+        { "id": "cost", "icon": "wallet" }
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22.19",
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+  }
+}

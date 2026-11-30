@@ -1,0 +1,6 @@
+# Applied when a profile selects this bundle:
+#   dsh plugin --profile web add /root/.dsh/dsh-go/plugins/cost-banner-plugin
+# A plain insert (id + name) mounts without a restart.
+- insert:
+    - id: dsh-go-cost-banner
+      name: dsh-go-cost-banner
