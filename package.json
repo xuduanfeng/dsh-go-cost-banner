@@ -1,6 +1,6 @@
 {
   "name": "dsh-go-cost-banner",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "description": "Cache-miss cost hint for dsh-Go: a two-line card above the composer, priced at the moment you look (peak or off-peak, Beijing time).",
   "license": "MIT",
   "type": "module",
@@ -44,11 +44,17 @@
   },
   "dshGo": {
     "v": 1,
-    "title": { "zh": "费用提示", "en": "Cost hint" },
+    "title": {
+      "zh": "费用提示",
+      "en": "Cost hint"
+    },
     "icon": "wallet",
     "contributes": {
       "composer.banner": [
-        { "id": "cost", "icon": "wallet" }
+        {
+          "id": "cost",
+          "icon": "wallet"
+        }
       ]
     }
   },

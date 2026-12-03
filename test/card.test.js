@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cardFor, compact, isPeak, money, priceAt, sinceText } from '../lib/index.js'
+import { apply, cardFor, compact, isPeak, money, priceAt, sinceText } from '../lib/index.js'
 
 // Beijing = UTC+8. 2026-11-26 is a Thursday; 2026-11-28 a Saturday.
 const at = (iso) => Date.parse(iso)
@@ -65,3 +65,109 @@ test('a dismissed bucket stays quiet until the context grows a step', () => {
   assert.equal(cardFor({ context: 105_000, model: 'deepseek-flash', lastAt: now - 60_000 }, now, { dismissed }), null)
   assert.ok(cardFor({ context: 125_000, model: 'deepseek-flash', lastAt: now - 60_000 }, now, { dismissed }))
 })
+
+test('an estimated card says so, on both lines', () => {
+  const now = at('2026-11-26T00:10:00Z') // 08:10 Thu, off-peak
+  const card = cardFor({ context: 105_000, model: undefined, lastAt: now - 60_000, estimated: true }, now)
+  assert.match(card.text, /若缓存失效约 0\.11 元（估算）/)
+  assert.match(card.note, /无 usage 记录，按历史文本估算/)
+})
+
+test('a transcript with no usage at all is estimated from its text', () => {
+  const now = at('2026-11-26T00:10:00Z')
+  // 90k chars / 3 chars-per-token = 30k tokens: past MIN_CONTEXT, below BIG_CONTEXT.
+  const events = [{ time: now - 13 * 3600_000, data: { message: { content: '字'.repeat(90_000) } } }]
+  const session = { id: 's-est', snapshotEvents: () => events }
+  let dataFn
+  const ctx = {
+    on() {},
+    inject(_deps, fn) {
+      fn(Object.assign(Object.create(ctx), { dshGo: { banner(_id, options) { dataFn = options.data } } }))
+    },
+    get(name) {
+      return name === 'sessions' ? { get: () => session } : undefined
+    },
+  }
+  apply(ctx, { now: () => now })
+  let card
+  dataFn({ sessionId: 's-est' }, (value) => { card = value })
+  assert.ok(card, 'expected a card for a long imported transcript')
+  assert.match(card.text, /本会话上下文 ≈ 30k token.*（估算）/)
+  assert.match(card.note, /无 usage 记录，按历史文本估算/)
+})
+
+test('retries snapshotEvents when the first read throws', async () => {
+  const now = at('2026-11-26T00:10:00Z')
+  // 502,816 = 4083 + 493440 + 0 + 5293, the real number from 美以伊战争 (seq 915).
+  const events = [
+    {
+      type: 'assistant/message',
+      time: now - 11 * 24 * 3600_000,
+      data: { usage: { inputTokens: 4083, cacheReadTokens: 493440, cacheWriteTokens: 0, outputTokens: 5293 } },
+    },
+  ]
+  let calls = 0
+  const session = {
+    id: 's-retry',
+    snapshotEvents() {
+      calls += 1
+      if (calls === 1) throw new Error('session not ready')
+      return events
+    },
+  }
+  let dataFn
+  const ctx = {
+    on() {},
+    inject(_deps, fn) {
+      fn(Object.assign(Object.create(ctx), { dshGo: { banner(_id, options) { dataFn = options.data } } }))
+    },
+    get(name) {
+      return name === 'sessions' ? { get: () => session } : undefined
+    },
+  }
+  apply(ctx, { now: () => now })
+  const seen = []
+  dataFn({ sessionId: 's-retry' }, (value) => seen.push(value))
+  assert.equal(seen.at(-1), null, 'the first emit has no card yet')
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  assert.ok(calls >= 2, 'expected a retry')
+  assert.ok(seen.at(-1), 'expected a card after the retry')
+  assert.match(seen.at(-1).text, /≈ 503k token/)
+})
+
+test('logs and stays quiet when snapshotEvents keeps throwing', async () => {
+  const now = at('2026-11-26T00:10:00Z')
+  const session = {
+    id: 's-broken',
+    snapshotEvents() {
+      throw new Error('boom')
+    },
+  }
+  let dataFn
+  const ctx = {
+    on() {},
+    inject(_deps, fn) {
+      fn(Object.assign(Object.create(ctx), { dshGo: { banner(_id, options) { dataFn = options.data } } }))
+    },
+    get(name) {
+      return name === 'sessions' ? { get: () => session } : undefined
+    },
+  }
+  const warnings = []
+  const original = console.warn
+  console.warn = (...args) => warnings.push(args.join(' '))
+  try {
+    apply(ctx, { now: () => now })
+    const seen = []
+    dataFn({ sessionId: 's-broken' }, (value) => seen.push(value))
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    assert.equal(seen.at(-1), null, 'no card when the transcript cannot be read')
+    assert.ok(
+      warnings.some((line) => line.includes('look failed for s-broken')),
+      `expected a look failure log, got: ${warnings.join(' | ')}`,
+    )
+  } finally {
+    console.warn = original
+  }
+})
+
