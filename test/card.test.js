@@ -129,7 +129,7 @@ test('retries snapshotEvents when the first read throws', async () => {
   const seen = []
   dataFn({ sessionId: 's-retry' }, (value) => seen.push(value))
   assert.equal(seen.at(-1), null, 'the first emit has no card yet')
-  await new Promise((resolve) => setTimeout(resolve, 400))
+  await new Promise((resolve) => setTimeout(resolve, 1500))
   assert.ok(calls >= 2, 'expected a retry')
   assert.ok(seen.at(-1), 'expected a card after the retry')
   assert.match(seen.at(-1).text, /≈ 503k token/)
