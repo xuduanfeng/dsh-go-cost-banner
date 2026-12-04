@@ -135,6 +135,45 @@ test('retries snapshotEvents when the first read throws', async () => {
   assert.match(seen.at(-1).text, /≈ 503k token/)
 })
 
+test('defers a too-small estimate and retries until the transcript is ready', async () => {
+  const now = at('2026-11-26T00:10:00Z')
+  const ready = [
+    {
+      type: 'assistant/message',
+      time: now - 11 * 24 * 3600_000,
+      data: { usage: { inputTokens: 4083, cacheReadTokens: 493440, cacheWriteTokens: 0, outputTokens: 5293 } },
+    },
+  ]
+  // 会话刚打开时只回放了这一小段；不能把它当成有效估算缓存下来。
+  const partial = [{ type: 'assistant/message', time: now - 1000, data: { message: { content: 'hi' } } }]
+  let calls = 0
+  const session = {
+    id: 's-partial',
+    snapshotEvents() {
+      calls += 1
+      return calls === 1 ? partial : ready
+    },
+  }
+  let dataFn
+  const ctx = {
+    on() {},
+    inject(_deps, fn) {
+      fn(Object.assign(Object.create(ctx), { dshGo: { banner(_id, options) { dataFn = options.data } } }))
+    },
+    get(name) {
+      return name === 'sessions' ? { get: () => session } : undefined
+    },
+  }
+  apply(ctx, { now: () => now })
+  const seen = []
+  dataFn({ sessionId: 's-partial' }, (value) => seen.push(value))
+  assert.equal(seen.at(-1), null, 'no card for the partial transcript')
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  assert.ok(calls >= 2, 'expected a retry after a too-small estimate')
+  assert.ok(seen.at(-1), 'expected a card once the transcript is ready')
+  assert.match(seen.at(-1).text, /≈ 503k token/)
+})
+
 test('logs and stays quiet when snapshotEvents keeps throwing', async () => {
   const now = at('2026-11-26T00:10:00Z')
   const session = {
