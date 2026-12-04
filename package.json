@@ -1,6 +1,6 @@
 {
   "name": "dsh-go-cost-banner",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Cache-miss cost hint for dsh-Go: a two-line card above the composer, priced at the moment you look (peak or off-peak, Beijing time).",
   "license": "MIT",
   "type": "module",
